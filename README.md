@@ -11,7 +11,6 @@
 - ### describe side effects lazily, so programs can be composed without performing them immediately
 ### The library is dependency-free and provides a stack-safe effect system with explicit execution, contract validation and deliberately separate synchronous and asynchronous runtimes.
 ### The effect system also supports composable error handling, scoped finalization and retry semantics.
-### Breaking changes are still possible...
 
 ### [Installiation](#installation)
 - [Install mafunca](#install-mafunca)
