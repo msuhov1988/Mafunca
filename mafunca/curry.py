@@ -119,15 +119,7 @@ def _curry_step(
         bound_args = _apply(fn, signature, *args, **kwargs)
         new_params = [par for name, par in signature.parameters.items() if name not in bound_args.arguments]
         if len(new_params) == 0:
-            return fn(*positioned_args, *bound_args.args, **named_args, **bound_args.kwargs)
-
-        new_sig = inspect.Signature(parameters=new_params)
-        new_pos = [*positioned_args, *bound_args.args]
-        new_named = {**named_args, **bound_args.kwargs}
-
-        new_params = [par for name, par in signature.parameters.items() if name not in bound_args.arguments]
-        if len(new_params) == 0:
-            return fn(*positioned_args, *bound_args.args, **named_args, **bound_args.kwargs)
+            return fn(*positioned_args, *bound_args.args, **named_args, **bound_args.kwargs)        
 
         new_sig = inspect.Signature(parameters=new_params)
         new_pos = [*positioned_args, *bound_args.args]
