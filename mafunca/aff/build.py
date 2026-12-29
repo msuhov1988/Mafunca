@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import inspect
-from collections.abc import Callable, Awaitable, Generator
+from collections.abc import Callable, Awaitable, Generator, Coroutine
 from typing import TypeVar, Generic, ParamSpec, Any
 
 from mafunca.common.exceptions import ValidationError
@@ -11,6 +11,7 @@ __all__ = [
     "Aff",
     "pure",
     "delay",
+    "delay_cancellation",
     "delay_to_thread",
     "retry",
     "Do",
@@ -25,7 +26,7 @@ A_co = TypeVar("A_co", covariant=True)
 A = TypeVar("A")
 B = TypeVar("B")
 C = TypeVar("C")
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 Args = ParamSpec('Args')
 
 
@@ -58,6 +59,29 @@ class _DelayAsync(Generic[A], Aff[A]):
 
     def __repr__(self):
         return f"_DelayAsync(thunk={self.thunk}, wait_seconds={self.wait_seconds})"
+
+
+class _DeferCancelAsync(Generic[A], Aff[A]):
+    __slots__ = ('thunk', 'wait_seconds', 'wait_after_cancel_seconds')
+
+    def __init__(
+            self,
+            thunk: Callable[[], Coroutine[Any, Any, A]],
+            wait_seconds: int | float | None,
+            wait_after_cancel_seconds: int | float | None,
+    ):
+        if wait_seconds is not None:
+            if wait_seconds < 0:
+                raise ValidationError("wait_seconds must be a non-negative number")
+        if wait_after_cancel_seconds is not None:
+            if wait_after_cancel_seconds < 0:
+                raise ValidationError("wait_after_cancel_seconds must be a non-negative number")
+        self.thunk = thunk
+        self.wait_seconds = wait_seconds
+        self.wait_after_cancel_seconds = wait_after_cancel_seconds
+
+    def __repr__(self):
+        return f"_DeferCancelAsync(thunk={self.thunk}, wait_seconds={self.wait_seconds}, wait_after_cancel_seconds={self.wait_after_cancel_seconds})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,10 +145,10 @@ class _BindAsync(Generic[A, B], Aff[B]):
 
 
 @dataclass(frozen=True, slots=True)
-class _CatchAsync(Generic[A, Exc], Aff[A]):
+class _CatchAsync(Generic[A, BaseExc], Aff[A]):
     current: Aff[A]
-    exc_type: type[Exc]
-    catcher: Callable[[Exc], Aff[A]]
+    exc_type: type[BaseExc]
+    catcher: Callable[[BaseExc], Aff[A]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +179,24 @@ def delay(
         :raises ValidationError: incorrect wait_seconds parameter
     """
     return _DelayAsync(fn, wait_seconds)
+
+
+def delay_cancellation(
+    fn: Callable[[], Coroutine[Any, Any, A]],
+    wait_seconds: int | float | None = None,
+    wait_after_cancel_seconds: int | float | None = None       
+) -> Aff[A]:
+    """
+        Wraps an ASYNCHRONOUS function for delayed execution
+        
+        Without cancellation, it acts similarly to `delay` 
+
+        In case of cancellation, it provides the `fn` a temporary window in `wait_after_cancel_seconds` to complete.        
+        It defers ONLY ONE cancellation signal, the result of `fn` is discarded.        
+            
+        :raises ValidationError: incorrect `wait_seconds` or `wait_after_cancel_seconds` parameter
+    """
+    return _DeferCancelAsync(fn, wait_seconds, wait_after_cancel_seconds)
 
 
 def delay_to_thread(fn: Callable[[], A]) -> Aff[A]:

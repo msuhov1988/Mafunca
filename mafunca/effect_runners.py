@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from collections.abc import Callable, Awaitable
+from collections.abc import Callable, Awaitable, Coroutine
 from time import sleep
 import asyncio
 from typing import TypeVar, TypeAlias, ParamSpec, Any, cast
@@ -10,7 +10,7 @@ from mafunca.eff.build import Eff
 from mafunca.eff.build import _Pure, _Delay, _Retry  # type: ignore # noqa
 from mafunca.eff.build import _Bind, _Catch, _Ensure, _Bracket  # type: ignore # noqa
 from mafunca.aff.build import Aff
-from mafunca.aff.build import _PureAsync, _DelayAsync, _DelayThreadAsync, _RetryAsync  # type: ignore # noqa
+from mafunca.aff.build import _PureAsync, _DelayAsync, _DeferCancelAsync, _DelayThreadAsync, _RetryAsync  # type: ignore # noqa
 from mafunca.aff.build import _BindAsync, _CatchAsync, _EnsureAsync, _BracketAsync  # type: ignore # noqa
 
 
@@ -86,6 +86,35 @@ async def _async_perform(
                 return Success(await fn())
     except BaseException as err:
         return Fail(err)
+
+
+async def _async_perform_defer_cancel(
+    fn: Callable[[], Coroutine[Any, Any, A]],
+    wait_seconds: int | float | None = None,
+    wait_after_cancel_seconds: int | float | None = None  
+) -> Result[A, BaseException]:
+    perform = asyncio.create_task(fn())  
+    try:
+        if wait_seconds is None:
+            return Success(await asyncio.shield(perform))
+        else:
+            async with asyncio.timeout(delay=wait_seconds):
+                return Success(await asyncio.shield(perform))        
+    except BaseException as error:
+        if not isinstance(error, asyncio.CancelledError):
+            return Fail(error)
+        try:            
+            if wait_after_cancel_seconds is None:
+                await perform
+            else:        
+                async with asyncio.timeout(delay=wait_after_cancel_seconds):   
+                    await perform
+            return Fail(error) 
+        except BaseException as after_cancel_error:                 
+            error.__context__ = after_cancel_error
+            error.__cause__ = None
+            error.__suppress_context__ = False 
+            return Fail(error)          
 
 
 async def _async_perform_thread(fn: Callable[[], A]) -> Result[A, BaseException]:
@@ -374,6 +403,10 @@ async def run_async(effect: Aff[A]) -> A:
 
             elif isinstance(node, _DelayAsync):
                 r = await _async_perform(node.thunk, wait_seconds=node.wait_seconds)
+                scope.node, scope.error = (_PureAsync(r.value), scope.error) if isinstance(r, Success) else (node, r.error)
+
+            elif isinstance(node, _DeferCancelAsync):
+                r = await _async_perform_defer_cancel(node.thunk, wait_seconds=node.wait_seconds, wait_after_cancel_seconds=node.wait_after_cancel_seconds)
                 scope.node, scope.error = (_PureAsync(r.value), scope.error) if isinstance(r, Success) else (node, r.error)
 
             elif isinstance(node, _DelayThreadAsync):

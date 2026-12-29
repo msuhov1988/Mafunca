@@ -1001,7 +1001,7 @@ class TestEffectSync(unittest.TestCase):
         def finalize(kit: list[int]):
             return ef.delay(lambda: kit.append(2))
 
-        eff = ef_dir.bracket(ef.delay(lambda: []), lambda lst: ef.delay(lambda: push(lst)), finalize)
+        eff = ef_dir.bracket(ef.delay(lambda: []), finalize, lambda lst: ef.delay(lambda: push(lst)))
         res = run(eff)
         self.assertEqual(res, [1, 2])
 
@@ -1009,8 +1009,8 @@ class TestEffectSync(unittest.TestCase):
         eff = ef_dir.fmap(
             ef_dir.bracket(
                 acquire=ef.delay(lambda: 0),
-                use=lambda v: ef.pure(v + 1),
                 release=lambda v: ef.pure(v * 10),  # type: ignore # noqa
+                use=lambda v: ef.pure(v + 1),                
             ),
             lambda v: v + 1,
         )
@@ -1026,7 +1026,7 @@ class TestEffectSync(unittest.TestCase):
         def finalize(kit: list[int]):
             return ef.delay(lambda: kit.append(1))
     
-        eff = ef_dir.bracket(ef.delay(lambda: []), lambda lst: ef.delay(lambda: push(lst)), finalize)
+        eff = ef_dir.bracket(ef.delay(lambda: []), finalize, lambda lst: ef.delay(lambda: push(lst)))
         with self.assertRaises(TypeError):
             res = run(eff)
             self.assertEqual(res, [1])
@@ -1045,7 +1045,7 @@ class TestEffectSync(unittest.TestCase):
         
         eff = flow(
             ef.delay(lambda: raiser(0)),
-            ef_flow.bracket(lambda n: ef.delay(lambda: n + 1), lambda _: ef.delay(finalize))
+            ef_flow.bracket(lambda _: ef.delay(finalize), lambda n: ef.delay(lambda: n + 1))
         )
         with self.assertRaises(TypeError):
             _ = run(eff)
@@ -1067,9 +1067,9 @@ class TestEffectSync(unittest.TestCase):
 
         eff1 = flow(
             ef.delay(lambda: 0),
-            ef_flow.bracket(            
-                use,
-                lambda _: ef.delay(finalize)
+            ef_flow.bracket(
+                lambda _: ef.delay(finalize),            
+                use                
             )
         )
         eff2 = flow(
@@ -1094,7 +1094,7 @@ class TestEffectSync(unittest.TestCase):
         def finalize(kit: list[int]):
             return ef.delay(lambda: kit.append(2))
         
-        eff = trans_dir.bracket(ef.delay(lambda: success([])), lambda lst: ef.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(ef.delay(lambda: success([])), finalize, lambda lst: ef.delay(lambda: push(lst)))
         res = run(eff)
         self.assertEqual(res, Success([1, 2]))  
 
@@ -1105,7 +1105,7 @@ class TestEffectSync(unittest.TestCase):
         def finalize(kit: list[int]):
             return ef.delay(lambda: kit.append(1))
             
-        eff = trans_dir.bracket(ef.delay(lambda: success([])), lambda lst: ef.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(ef.delay(lambda: success([])), finalize, lambda lst: ef.delay(lambda: push(lst)))
         res = run(eff)
         self.assertEqual(res, Fail([1])) 
 
@@ -1117,7 +1117,7 @@ class TestEffectSync(unittest.TestCase):
         def finalize(kit: list[int]):
             return ef.delay(lambda: kit.append(2))
             
-        eff = trans_dir.bracket(ef.delay(lambda: fail([])), lambda lst: ef.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(ef.delay(lambda: fail([])), finalize, lambda lst: ef.delay(lambda: push(lst)))
         res = run(eff)
         self.assertEqual(res, Fail([]))   
 
@@ -1134,8 +1134,8 @@ class TestEffectSync(unittest.TestCase):
 
         eff = ef_dir.bracket(
             ef.delay(lambda: -10),
-            lambda n: ef.pure(raiser(n)),
-            lambda n: ef.delay(lambda: additional_raiser(n)),            
+            lambda n: ef.delay(lambda: additional_raiser(n)),
+            lambda n: ef.pure(raiser(n))                        
         )
         try:
             _ = run(eff)            
@@ -1168,7 +1168,7 @@ class TestEffectSync(unittest.TestCase):
             counters["release"] += 1
             return ef.pure(None)
 
-        eff = ef_dir.bracket(ef.delay(acquire), use, release)       
+        eff = ef_dir.bracket(ef.delay(acquire), release, use)       
                
         result1 = run(eff)
         self.assertEqual(result1, "used-resource-1")
@@ -1229,9 +1229,9 @@ class TestEffectSync(unittest.TestCase):
 
         eff = flow(
             ef.delay(acquire),
-            ef_flow.bracket(            
-                lambda r: ef.delay(lambda: use(r)),
-                lambda r: ef.delay(lambda: release(r)),
+            ef_flow.bracket(
+                lambda r: ef.delay(lambda: release(r)),            
+                lambda r: ef.delay(lambda: use(r))
             )
         )
 

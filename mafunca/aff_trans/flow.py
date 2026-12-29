@@ -14,7 +14,7 @@ A = TypeVar("A", covariant=True)
 E = TypeVar("E", covariant=True)
 B = TypeVar("B")
 Enew = TypeVar('Enew')
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 
 
 def fmap(fn: Callable[[A], B]) -> Callable[[AffResult[A, E]], AffResult[B, E]]:
@@ -73,7 +73,7 @@ def bind(fn: Callable[[A], AffResult[B, E]]) -> Callable[[AffResult[A, E]], AffR
     return bind_inner
 
 
-def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[AffResult[A, E]], AffResult[A, E]]:
+def catch_fmap(exc_type: type[BaseExc], catcher: Callable[[BaseExc], A]) -> Callable[[AffResult[A, E]], AffResult[A, E]]:
     """
         Only for SYNCHRONOUS catchers - pure calculation
 
@@ -88,8 +88,8 @@ def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[Af
 
 
 def catch_fmap_result(        
-        exc_type: type[Exc],
-        catcher: Callable[[Exc], Result[A, E]]
+        exc_type: type[BaseExc],
+        catcher: Callable[[BaseExc], Result[A, E]]
     ) -> Callable[[AffResult[A, E]], AffResult[A, E]]:
     """
         Only for SYNCHRONOUS catchers - pure calculation   
@@ -102,8 +102,8 @@ def catch_fmap_result(
 
 
 def catch_bind(        
-        exc_type: type[Exc],
-        catcher: Callable[[Exc], AffResult[A, E]]
+        exc_type: type[BaseExc],
+        catcher: Callable[[BaseExc], AffResult[A, E]]
     ) -> Callable[[AffResult[A, E]], AffResult[A, E]]:
     """
         The catcher that returns the effect must be SYNCHRONOUS.
@@ -124,9 +124,9 @@ def ensure_soft(finalizer: Aff[None] | AffResult[None, Never]) -> Callable[[AffR
     return ensure_soft_inner
 
 
-def bracket(         
-        use: Callable[[A], AffResult[B, E]], 
-        release: Callable[[A], Aff[None] | AffResult[None, Never]]
+def bracket(     
+        release: Callable[[A], Aff[None] | AffResult[None, Never]],    
+        use: Callable[[A], AffResult[B, E]]        
 ) -> Callable[[AffResult[A, E]], AffResult[B, E]]:
 
     def bracket_inner(acquire: AffResult[A, E]) -> AffResult[B, E]:

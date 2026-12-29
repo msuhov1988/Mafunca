@@ -14,7 +14,7 @@ A = TypeVar("A")
 E = TypeVar("E")
 B = TypeVar("B")
 Enew = TypeVar('Enew')
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 
 
 def fmap(fn: Callable[[A], B]) -> Callable[[EffResult[A, E]], EffResult[B, E]]:
@@ -59,8 +59,8 @@ def bind(fn: Callable[[A], EffResult[B, E]]) -> Callable[[EffResult[A, E]], EffR
 
 
 def catch_fmap(
-        exc_type: type[Exc], 
-        catcher: Callable[[Exc], A]
+        exc_type: type[BaseExc], 
+        catcher: Callable[[BaseExc], A]
     ) -> Callable[[EffResult[A, E]], EffResult[A, E]]:
     """:raises MonadError: coroutine functions are not allowed"""
     panic_on_coroutine(catcher, 'EffResult', 'catch_fmap')
@@ -72,8 +72,8 @@ def catch_fmap(
 
 
 def catch_fmap_result(
-        exc_type: type[Exc], 
-        catcher: Callable[[Exc], Result[A, E]]
+        exc_type: type[BaseExc], 
+        catcher: Callable[[BaseExc], Result[A, E]]
     ) -> Callable[[EffResult[A, E]], EffResult[A, E]]:    
 
     def catch_fmap_result_inner(effect: EffResult[A, E]) -> EffResult[A, E]:
@@ -83,8 +83,8 @@ def catch_fmap_result(
 
 
 def catch_bind(        
-        exc_type: type[Exc],
-        catcher: Callable[[Exc], EffResult[A, E]]
+        exc_type: type[BaseExc],
+        catcher: Callable[[BaseExc], EffResult[A, E]]
     ) -> Callable[[EffResult[A, E]], EffResult[A, E]]:    
 
     def catch_bind_inner(effect: EffResult[A, E]) -> EffResult[A, E]:
@@ -101,9 +101,9 @@ def ensure_soft(finalizer: Eff[None] | EffResult[None, Never]) -> Callable[[EffR
     return ensure_soft_inner
 
 
-def bracket(        
-        use: Callable[[A], EffResult[B, E]], 
-        release: Callable[[A], Eff[None] | EffResult[None, Never]]
+def bracket( 
+        release: Callable[[A], Eff[None] | EffResult[None, Never]],       
+        use: Callable[[A], EffResult[B, E]]        
 ) -> Callable[[EffResult[A, E]], EffResult[B, E]]:
 
     def bracket_inner(acquire: EffResult[A, E]) -> EffResult[B, E]:

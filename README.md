@@ -758,7 +758,7 @@ r2 = run_safe(eff6)  # Success(value=Success(value=1))
 import asyncio
 from time import sleep
 
-from mafunca.aff import Aff, pure, delay, delay_to_thread, retry
+from mafunca.aff import Aff, pure, delay, delay_cancellation, delay_to_thread, retry
 from mafunca.effect_runners import run_async, run_safe_async
 
 async def unblocking() -> int:
@@ -770,27 +770,36 @@ def blocking():
     return 1
 
 eff1 = pure(1)                           # Aff[int]
-eff2 = delay(unblocking, wait_seconds=2) # Aff[int] 
+eff2 = delay(unblocking, wait_seconds=2) # Aff[int]
+
+# without cancellation — it works the same way as delay.
+# If a cancellation occurs, it provides time to complete the work via wait_after_cancel_seconds
+# This applies only to the first cancellation signal — a repeated cancellation is carried out without any delay
+# If wait_after_cancel_seconds is not set or is None, the time window for execution after cancellation is UNLIMITED. BE CAREFULL
+# If a cancellation occurs, the function result is ignored regardless of whether the operation was successful
+eff3 = delay_cancellation(unblocking, wait_seconds=2, wait_after_cancel_seconds=2) # Aff[int]
 
 # executing blocking IO in a separate thread, no timers.
-eff3 = delay_to_thread(blocking)  # Aff[int]  
+eff4 = delay_to_thread(blocking)  # Aff[int]  
 
 # The ability to configure retries for a specific node in the effects chain.
 # Additional parameters and their values are described in the function’s docstring.
-eff4 = retry(unblocking)  # Aff[int]
+eff5 = retry(unblocking)  # Aff[int]
 
 async def main():
     r1 = await run_async(eff1)  # 1    
     r2 = await run_async(eff2)  # 1    
     r3 = await run_async(eff3)  # 1    
     r4 = await run_async(eff4)  # 1 
+    r5 = await run_async(eff5)  # 1 
 
     # Executing the effect with error handling — subclasses of Exception.
     # This runner always returns Result[T, Exception] for Eff[T].
-    r5 = await run_safe_async(eff1)  # Success(value=1)   
-    r6 = await run_safe_async(eff2)  # Success(value=1)
-    r7 = await run_safe_async(eff3)  # Success(value=1)
-    r8 = await run_safe_async(eff4)  # Success(value=1)
+    r6 = await run_safe_async(eff1)   # Success(value=1)   
+    r7 = await run_safe_async(eff2)   # Success(value=1)
+    r8 = await run_safe_async(eff3)   # Success(value=1)
+    r9 = await run_safe_async(eff4)   # Success(value=1)
+    r10 = await run_safe_async(eff5)  # Success(value=1)
 
 asyncio.run(main())
 ```
@@ -800,7 +809,7 @@ from time import sleep
 from typing import Never
 
 from mafunca.aff_trans import AffResult, pure_success, pure_fail, pure_result, lift_effect
-from mafunca.aff_trans import delay, delay_to_thread, retry
+from mafunca.aff_trans import delay, delay_cancellation, delay_to_thread, retry
 from mafunca.effect_runners import run_async, run_safe_async
 
 from mafunca.result import Result, success, fail
@@ -823,17 +832,18 @@ eff2 = pure_fail(0)                                                   # AffResul
 eff3 = pure_result((lambda a: success(a) if a >= 0 else fail(a))(0))  # AffResult[int, int]
 
 origin_delay = aff_delay(unblocking, wait_seconds=2)  # Aff[int]
-eff5 = lift_effect(origin_delay)                      # AffResult[int, Never]
+eff4 = lift_effect(origin_delay)                      # AffResult[int, Never]
 
-eff6 = delay(unblocking_result, wait_seconds=2)  # AffResult[int, Never]
-eff7 = delay_to_thread(blocking_result)          # AffResult[int, Never]  
-eff8 = retry(unblocking_result)                  # AffResult[int, Never]
+eff5 = delay(unblocking_result, wait_seconds=2)                                           # AffResult[int, Never]
+eff6 = delay_cancellation(unblocking_result, wait_seconds=2, wait_after_cancel_seconds=2) # AffResult[int, Never]
+eff7 = delay_to_thread(blocking_result)                                                   # AffResult[int, Never]  
+eff8 = retry(unblocking_result)                                                           # AffResult[int, Never]
 
 async def main():
-    r1 = await run_async(eff8)       # Success(value=1)
+    r1 = await run_async(eff7)       # Success(value=1)
     
     # returns Result[Result[T, E], Exception] for AffResult[T, E]
-    r2 = await run_safe_async(eff8)  # Success(value=Success(value=1))
+    r2 = await run_safe_async(eff7)  # Success(value=Success(value=1))
 
 asyncio.run(main())
 ```
@@ -1001,7 +1011,7 @@ print(finalized)  # []
 
 effect2 = flow(
     delay(lambda: []),
-    bracket(bad_step, final)
+    bracket(final, bad_step)
 )
 result2 = run_safe(effect2)
 print(result2)    # Fail(error=ZeroDivisionError('division by zero'))

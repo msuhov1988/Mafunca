@@ -1228,7 +1228,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
                 kit.append(2) 
             return af.delay(finalize_inner)
 
-        eff = af_dir.bracket(af.delay(get), lambda lst: af.delay(lambda: push(lst)), finalize)
+        eff = af_dir.bracket(af.delay(get), finalize, lambda lst: af.delay(lambda: push(lst)))
         res = await run_async(eff)
         self.assertEqual(res, [1, 2])
 
@@ -1239,8 +1239,8 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         eff = af_dir.fmap(
             af_dir.bracket(
                 acquire=af.delay(get),
-                use=lambda v: af.pure(v + 1),
                 release=lambda v: af.pure(v * 10),  # type: ignore # noqa
+                use=lambda v: af.pure(v + 1),                
             ),
             lambda v: v + 1,
         )
@@ -1261,7 +1261,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
                 kit.append(1) 
             return af.delay(finalize_inner)
     
-        eff = af_dir.bracket(af.delay(get), lambda lst: af.delay(lambda: push(lst)), finalize)
+        eff = af_dir.bracket(af.delay(get), finalize, lambda lst: af.delay(lambda: push(lst)))
         with self.assertRaises(TypeError):
             res = await run_async(eff)
             self.assertEqual(res, [1])
@@ -1280,7 +1280,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         
         eff = flow(
             af.delay(lambda: raiser(0)),
-            af_flow.bracket(lambda n: af.pure(n + 1), lambda _: af.pure(finalize()))
+            af_flow.bracket(lambda _: af.pure(finalize()), lambda n: af.pure(n + 1))
         )
         with self.assertRaises(TypeError):
             _ = await run_async(eff)
@@ -1302,9 +1302,9 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
 
         eff1 = flow(
             af.pure(0),
-            af_flow.bracket(            
-                use,
-                lambda _: af.pure(finalize())
+            af_flow.bracket(  
+                lambda _: af.pure(finalize()),          
+                use                
             )
         )
         eff2 = flow(
@@ -1332,7 +1332,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         def finalize(kit: list[int]):
             return af.pure(kit.append(2))
         
-        eff = trans_dir.bracket(af.delay(get), lambda lst: af.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(af.delay(get), finalize, lambda lst: af.delay(lambda: push(lst)))
         res = await run_async(eff)
         self.assertEqual(res, Success([1, 2]))  
 
@@ -1346,7 +1346,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         def finalize(kit: list[int]):
             return af.pure(kit.append(1))
             
-        eff = trans_dir.bracket(af.delay(get), lambda lst: af.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(af.delay(get), finalize, lambda lst: af.delay(lambda: push(lst)))
         res = await run_async(eff)
         self.assertEqual(res, Fail([1])) 
 
@@ -1361,7 +1361,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         def finalize(kit: list[int]):
             return af.pure(kit.append(2))
             
-        eff = trans_dir.bracket(af.delay(get), lambda lst: af.delay(lambda: push(lst)), finalize)
+        eff = trans_dir.bracket(af.delay(get), finalize, lambda lst: af.delay(lambda: push(lst)))
         res = await run_async(eff)
         self.assertEqual(res, Fail([]))   
 
@@ -1378,8 +1378,8 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
 
         eff = af_dir.bracket(
             af.pure(-10),
-            lambda n: af.pure(raiser(n)),
-            lambda n: af.delay(lambda: additional_raiser(n)),            
+            lambda n: af.delay(lambda: additional_raiser(n)),
+            lambda n: af.pure(raiser(n))                        
         )
         try:
             _ = await run_async(eff)            
@@ -1412,7 +1412,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
             counters["release"] += 1
             return af.pure(None)
 
-        eff = af_dir.bracket(af.delay(acquire), use, release)       
+        eff = af_dir.bracket(af.delay(acquire), release, use)       
                 
         result1 = await run_async(eff)
         self.assertEqual(result1, "used-resource-1")
@@ -1473,9 +1473,9 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
 
         eff = flow(
             af.delay(acquire),
-            af_flow.bracket(            
-                lambda r: af.delay(lambda: use(r)),
-                lambda r: af.delay(lambda: release(r)),
+            af_flow.bracket(   
+                lambda r: af.delay(lambda: release(r)),         
+                lambda r: af.delay(lambda: use(r)),                
             )
         )
 
@@ -1500,8 +1500,8 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
 
         eff = af_dir.bracket(
             af.delay(get),
-            lambda n: af.delay(lambda: cancelled(n)),
-            lambda n: af.delay(lambda: error_raiser(n))
+            lambda n: af.delay(lambda: error_raiser(n)),
+            lambda n: af.delay(lambda: cancelled(n)),           
         )
         with self.assertRaises(asyncio.CancelledError):
             await run_async(eff)
@@ -1527,8 +1527,8 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
     
             eff = af_dir.bracket(
                 af.delay(get),
-                lambda n: af.delay(lambda: cancelled(n)),
                 finalizer,
+                lambda n: af.delay(lambda: cancelled(n)),             
             )
             with self.assertRaises(asyncio.CancelledError):
                 await run_async(eff)
@@ -1551,7 +1551,7 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
         
         eff = flow(
             af.delay(get),
-            af_flow.bracket(lambda n: af.delay(lambda: plus(n)), lambda _: af.delay(increase))
+            af_flow.bracket(lambda _: af.delay(increase), lambda n: af.delay(lambda: plus(n)))
         )
         task = asyncio.create_task(run_async(eff))
         with self.assertRaises(asyncio.CancelledError):    
@@ -1560,7 +1560,154 @@ class TestEffectAsync(unittest.IsolatedAsyncioTestCase):
             await task                
         self.assertEqual(glb, 1)
         self.assertTrue(task.cancelled())
+
+    async def test_defer_cancel(self):
+        glb = 0
+
+        async def increase():
+            nonlocal glb
+            await asyncio.sleep(0.3)
+            glb += 1
+
+        eff = af.delay(increase)
+        task = asyncio.create_task(run_async(eff))
+        with self.assertRaises(asyncio.CancelledError):    
+            await asyncio.sleep(0)
+            task.cancel()
+            await task
+        self.assertEqual(glb, 0)
+        self.assertTrue(task.cancelled()) 
+
+        eff = af.delay_cancellation(increase, wait_after_cancel_seconds=0.5)
+        task = asyncio.create_task(run_async(eff))
+        with self.assertRaises(asyncio.CancelledError):    
+            await asyncio.sleep(0)
+            task.cancel()
+            await task
+        self.assertEqual(glb, 1)
+        self.assertTrue(task.cancelled()) 
+
+    async def test_defer_cancel_no_timer(self):
+            glb = 0
+    
+            async def increase():
+                nonlocal glb
+                await asyncio.sleep(0.3)
+                glb += 1
+
+            eff = af.delay(increase)
+            task = asyncio.create_task(run_async(eff))
+            with self.assertRaises(asyncio.CancelledError):    
+                await asyncio.sleep(0)
+                task.cancel()
+                await task
+            self.assertEqual(glb, 0)
+            self.assertTrue(task.cancelled())
+    
+            eff = af.delay_cancellation(increase)
+            task = asyncio.create_task(run_async(eff))
+            with self.assertRaises(asyncio.CancelledError):    
+                await asyncio.sleep(0)
+                task.cancel()
+                await task
+            self.assertEqual(glb, 1)
+            self.assertTrue(task.cancelled())
+
+    async def test_defer_cancel_second_signal(self):
+            glb = 0
+    
+            async def increase():
+                nonlocal glb
+                await asyncio.sleep(0.5)
+                glb += 1
+    
+            eff = af.delay_cancellation(increase, wait_after_cancel_seconds=2)
+            task = asyncio.create_task(run_async(eff))
+            with self.assertRaises(asyncio.CancelledError):    
+                await asyncio.sleep(0)
+                task.cancel()
+                await asyncio.sleep(0)
+                task.cancel()
+                await task
+            self.assertEqual(glb, 0)
+            self.assertTrue(task.cancelled()) 
+
+    async def test_defer_cancel_inner_timer_with_late_cancel(self):
+        glb = 0
+            
+        async def increase():
+            nonlocal glb
+            await asyncio.sleep(0.3)
+            glb += 1
+            
+        eff = af.delay_cancellation(increase, wait_seconds=0.1)
+        task = asyncio.create_task(run_async(eff))
+        with self.assertRaises(TimeoutError): 
+            await asyncio.sleep(0.2)
+            task.cancel()   
+            await task                   
+        self.assertEqual(glb, 0)
+        self.assertFalse(task.cancelled()) 
+
+    async def test_defer_cancel_inner_timer_without_cancel(self):
+        glb = 0
         
+        async def increase():
+            nonlocal glb
+            await asyncio.sleep(0.4)
+            glb += 1
+        
+        eff = af.delay_cancellation(increase, wait_seconds=0.2)
+        task = asyncio.create_task(run_async(eff))
+        with self.assertRaises(TimeoutError):    
+            await task          
+        self.assertEqual(glb, 0)
+        self.assertFalse(task.cancelled()) 
+
+    async def test_defer_cancel_outer_timer(self):
+        glb = 0
+        
+        async def increase():
+            nonlocal glb
+            await asyncio.sleep(0.6)
+            glb += 1
+        
+        eff = af.delay_cancellation(increase, wait_seconds=0.3, wait_after_cancel_seconds=0.1)
+        task = asyncio.create_task(run_async(eff))
+        try:
+            await asyncio.sleep(0)
+            task.cancel()    
+            await task
+        except asyncio.CancelledError as err:
+            self.assertIsInstance(err.__context__, TimeoutError)              
+        self.assertEqual(glb, 0)
+        self.assertTrue(task.cancelled())
+
+    async def test_defer_cancel_raise_with_cancel(self):
+
+        async def raiser():            
+            raise TypeError("test")
+
+        eff = af.delay_cancellation(raiser, wait_seconds=0.2, wait_after_cancel_seconds=0.2) 
+        task = asyncio.create_task(run_async(eff))
+        try:          
+            await asyncio.sleep(0) 
+            task.cancel()          
+            await task
+        except asyncio.CancelledError as err:
+            self.assertIsInstance(err.__context__, TypeError) 
+
+    async def test_defer_cancel_raise_without_cancel(self):
+
+        async def raiser():            
+            raise TypeError("test")
+
+        eff = af.delay_cancellation(raiser, wait_seconds=0.2, wait_after_cancel_seconds=0.2) 
+        task = asyncio.create_task(run_async(eff))
+        with self.assertRaises(TypeError):    
+            await task 
+
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -13,7 +13,7 @@ A = TypeVar("A")
 E = TypeVar("E")
 B = TypeVar("B")
 Enew = TypeVar('Enew')
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 
 
 def fmap(effect: EffResult[A, E], fn: Callable[[A], B]) -> EffResult[B, E]:
@@ -42,7 +42,7 @@ def bind(effect: EffResult[A, E], fn: Callable[[A], EffResult[B, E]]) -> EffResu
     return _Bind(effect, continuation)
 
 
-def catch_fmap(effect: EffResult[A, E], exc_type: type[Exc], catcher: Callable[[Exc], A]) -> EffResult[A, E]:
+def catch_fmap(effect: EffResult[A, E], exc_type: type[BaseExc], catcher: Callable[[BaseExc], A]) -> EffResult[A, E]:
     """:raises MonadError: coroutine functions are not allowed"""
     panic_on_coroutine(catcher, 'EffResult', 'catch_fmap')
     return _Catch(effect, exc_type, lambda exc: _Pure(Success(catcher(exc))))
@@ -50,16 +50,16 @@ def catch_fmap(effect: EffResult[A, E], exc_type: type[Exc], catcher: Callable[[
 
 def catch_fmap_result(
         effect: EffResult[A, E],
-        exc_type: type[Exc],
-        catcher: Callable[[Exc], Result[A, E]]
+        exc_type: type[BaseExc],
+        catcher: Callable[[BaseExc], Result[A, E]]
 ) -> EffResult[A, E]:
     return _Catch(effect, exc_type, lambda exc: _Pure(catcher(exc)))
 
 
 def catch_bind(
         effect: EffResult[A, E],
-        exc_type: type[Exc],
-        catcher: Callable[[Exc], EffResult[A, E]]
+        exc_type: type[BaseExc],
+        catcher: Callable[[BaseExc], EffResult[A, E]]
 ) -> EffResult[A, E]: 
     return _Catch(effect, exc_type, lambda exc: catcher(exc))
 
@@ -70,8 +70,8 @@ def ensure_soft(effect: EffResult[A, E], finalizer: Eff[None] | EffResult[None, 
 
 def bracket(
         acquire: EffResult[A, E], 
-        use: Callable[[A], EffResult[B, E]], 
-        release: Callable[[A], Eff[None] | EffResult[None, Never]]
+        release: Callable[[A], Eff[None] | EffResult[None, Never]],
+        use: Callable[[A], EffResult[B, E]]        
 ) -> EffResult[B, E]:
 
     def use_continuation(arg: Result[A, E]) -> EffResult[B, E]:

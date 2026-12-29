@@ -1,12 +1,12 @@
 from dataclasses import dataclass
-from collections.abc import Callable, Awaitable, Generator
+from collections.abc import Callable, Awaitable, Generator, Coroutine
 from typing import TypeVar, Generic, ParamSpec, Never, Any
 
 
 from mafunca._lazy_support import panic_on_coroutine, ShortCircuitedError
 from mafunca.result.build import Result, Success, Fail
 from mafunca.aff.build import Aff
-from mafunca.aff.build import _PureAsync, _DelayAsync, _DelayThreadAsync, _RetryAsync, _BindAsync  # type: ignore # noqa
+from mafunca.aff.build import _PureAsync, _DelayAsync, _DeferCancelAsync, _DelayThreadAsync, _RetryAsync, _BindAsync  # type: ignore # noqa
 
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "pure_result",
     "lift_effect",
     "delay",
+    "delay_cancellation",
     "delay_to_thread",
     "retry",
     "Do",
@@ -68,6 +69,24 @@ def delay(
         :raises ValidationError: incorrect wait_seconds parameter
     """
     return _DelayAsync(fn, wait_seconds)
+
+
+def delay_cancellation(
+    fn: Callable[[], Coroutine[Any, Any, Result[S, F]]],
+    wait_seconds: int | float | None = None,
+    wait_after_cancel_seconds: int | float | None = None       
+) -> AffResult[S, F]:
+    """
+        Wraps an ASYNCHRONOUS function for delayed execution
+        
+        Without cancellation, it acts similarly to `delay` 
+
+        In case of cancellation, it provides the `fn` a temporary window in `wait_after_cancel_seconds` to complete.        
+        It defers ONLY ONE cancellation signal, the result of `fn` is discarded.        
+    
+        :raises ValidationError: incorrect `wait_seconds` or `wait_after_cancel_seconds` parameter
+    """
+    return _DeferCancelAsync(fn, wait_seconds, wait_after_cancel_seconds)
 
 
 def delay_to_thread(fn: Callable[[], Result[S, F]]) -> AffResult[S, F]:

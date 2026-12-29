@@ -24,7 +24,7 @@ A_co = TypeVar("A_co", covariant=True)
 A = TypeVar("A")
 B = TypeVar("B")
 C = TypeVar("C")
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 Args = ParamSpec('Args')
 
 
@@ -96,10 +96,10 @@ class _Bind(Generic[A, B], Eff[B]):
 
 
 @dataclass(frozen=True, slots=True)
-class _Catch(Generic[A, Exc], Eff[A]):
+class _Catch(Generic[A, BaseExc], Eff[A]):
     current: Eff[A]
-    exc_type: type[Exc]
-    catcher: Callable[[Exc], Eff[A]]
+    exc_type: type[BaseExc]
+    catcher: Callable[[BaseExc], Eff[A]]
 
 
 @dataclass(frozen=True, slots=True)

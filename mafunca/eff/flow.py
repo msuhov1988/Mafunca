@@ -9,7 +9,7 @@ from mafunca._lazy_support import panic_on_coroutine
 
 A = TypeVar("A")
 B = TypeVar("B")
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 
 
 def fmap(fn: Callable[[A], B]) -> Callable[[Eff[A]], Eff[B]]:
@@ -30,7 +30,7 @@ def bind(fn: Callable[[A], Eff[B]]) -> Callable[[Eff[A]], Eff[B]]:
     return bind_inner
 
 
-def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[Eff[A]], Eff[A]]:
+def catch_fmap(exc_type: type[BaseExc], catcher: Callable[[BaseExc], A]) -> Callable[[Eff[A]], Eff[A]]:
     """:raises MonadError: coroutine functions are not allowed"""
     panic_on_coroutine(catcher, Eff.__name__, 'catch_fmap')
 
@@ -40,7 +40,7 @@ def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[Ef
     return catch_fmap_inner
 
 
-def catch_bind(exc_type: type[Exc], catcher: Callable[[Exc], Eff[A]]) -> Callable[[Eff[A]], Eff[A]]:       
+def catch_bind(exc_type: type[BaseExc], catcher: Callable[[BaseExc], Eff[A]]) -> Callable[[Eff[A]], Eff[A]]:       
 
     def catch_bind_inner(effect: Eff[A])  -> Eff[A]:
         return _Catch(effect, exc_type, catcher)
@@ -56,9 +56,9 @@ def ensure_soft(finalizer: Eff[None]) -> Callable[[Eff[A]], Eff[A]]:
     return ensure_soft_inner
 
 
-def bracket(    
-        use: Callable[[A], Eff[B]], 
-        release: Callable[[A], Eff[None]]
+def bracket(
+        release: Callable[[A], Eff[None]],    
+        use: Callable[[A], Eff[B]]  
 ) -> Callable[[Eff[A]], Eff[B]]:
 
     def bracket_inner(acquire: Eff[A]) -> Eff[B]:

@@ -9,7 +9,7 @@ from mafunca._lazy_support import panic_on_coroutine
 
 A = TypeVar("A")
 B = TypeVar("B")
-Exc = TypeVar("Exc", bound=BaseException)
+BaseExc = TypeVar("BaseExc", bound=BaseException)
 E = TypeVar("E")
 
 
@@ -39,7 +39,7 @@ def bind(fn: Callable[[A], Aff[B]]) -> Callable[[Aff[A]], Aff[B]]:
     return bind_inner
 
 
-def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[Aff[A]], Aff[A]]:
+def catch_fmap(exc_type: type[BaseExc], catcher: Callable[[BaseExc], A]) -> Callable[[Aff[A]], Aff[A]]:
     """
         Only for SYNCHRONOUS catchers - pure calculation
 
@@ -53,7 +53,7 @@ def catch_fmap(exc_type: type[Exc], catcher: Callable[[Exc], A]) -> Callable[[Af
     return catch_fmap_inner
 
 
-def catch_bind(exc_type: type[Exc], catcher: Callable[[Exc], Aff[A]]) -> Callable[[Aff[A]], Aff[A]]:
+def catch_bind(exc_type: type[BaseExc], catcher: Callable[[BaseExc], Aff[A]]) -> Callable[[Aff[A]], Aff[A]]:
     """
         The catcher that returns the effect must be SYNCHRONOUS.
         Asynchrony is assumed inside the effect  
@@ -73,9 +73,9 @@ def ensure_soft(finalizer: Aff[None]) -> Callable[[Aff[A]], Aff[A]]:
     return ensure_soft_inner
 
 
-def bracket(        
-        use: Callable[[A], Aff[B]], 
-        release: Callable[[A], Aff[None]]
+def bracket(    
+        release: Callable[[A], Aff[None]],    
+        use: Callable[[A], Aff[B]]        
 ) -> Callable[[Aff[A]], Aff[B]]:
     
     def bracket_inner(acquire: Aff[A]) -> Aff[B]:
