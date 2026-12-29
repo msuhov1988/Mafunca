@@ -100,21 +100,34 @@ async def _async_perform_defer_cancel(
         else:
             async with asyncio.timeout(delay=wait_seconds):
                 return Success(await asyncio.shield(perform))        
-    except BaseException as error:
-        if not isinstance(error, asyncio.CancelledError):
-            return Fail(error)
-        try:            
-            if wait_after_cancel_seconds is None:
+    except BaseException as error:       
+        if isinstance(error, TimeoutError):
+            try:
+                perform.cancel()
                 await perform
-            else:        
-                async with asyncio.timeout(delay=wait_after_cancel_seconds):   
+                return Fail(error)
+            except asyncio.CancelledError:
+                return Fail(error)
+            except BaseException as timer_cancel_error:
+                error.__context__ = timer_cancel_error
+                error.__cause__ = None
+                error.__suppress_context__ = False 
+                return Fail(error)
+        elif isinstance(error, asyncio.CancelledError):      
+            try:            
+                if wait_after_cancel_seconds is None:
                     await perform
-            return Fail(error) 
-        except BaseException as after_cancel_error:                 
-            error.__context__ = after_cancel_error
-            error.__cause__ = None
-            error.__suppress_context__ = False 
-            return Fail(error)          
+                else:        
+                    async with asyncio.timeout(delay=wait_after_cancel_seconds):   
+                        await perform
+                return Fail(error) 
+            except BaseException as after_cancel_error:                 
+                error.__context__ = after_cancel_error
+                error.__cause__ = None
+                error.__suppress_context__ = False 
+                return Fail(error)  
+        else:
+            return Fail(error)        
 
 
 async def _async_perform_thread(fn: Callable[[], A]) -> Result[A, BaseException]:
